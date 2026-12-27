@@ -1,0 +1,1012 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#000000" />
+  <meta name="color-scheme" content="dark" />
+  <title>Grou A View - 万能地面ビューア</title>
+  
+<script type="module">
+import init, * as bindings from './grou-view-c2dea69771ac4131.js';
+
+window.wasmBindings = bindings;
+
+let wasm;
+try {
+
+    wasm = await init({ module_or_path: './grou-view-f70b8bdaad4d3bcd_bg.wasm' });
+} catch (error) {
+    dispatchEvent(new CustomEvent("TrunkApplicationStartupFailed", {detail: {error}}));
+    throw error;
+}
+
+
+dispatchEvent(new CustomEvent("TrunkApplicationStarted", {detail: {wasm}}));
+
+</script>
+  <style>
+    :root {
+      color-scheme: dark;
+      --aspect: 9 / 16;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    html, body {
+      position: fixed;
+      inset: 0;
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #000;
+      color: #f0f6ff;
+      overscroll-behavior: none;
+      font-family: "Segoe UI", "Hiragino Kaku Gothic ProN", "Noto Sans JP", sans-serif;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+      text-rendering: geometricPrecision;
+    }
+
+    @supports (height: 100dvh) {
+      html, body { width: 100dvw; height: 100dvh; }
+    }
+
+    #stage {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      transform: translate(-50%, -50%);
+      width: min(100vw, calc(100vh * 9 / 16));
+      height: min(100vh, calc(100vw * 16 / 9));
+      max-width: 100dvw;
+      max-height: 100dvh;
+      background: #040814;
+      overflow: hidden;
+      box-shadow: 0 0 48px rgba(0, 180, 255, 0.12);
+      container-type: size;
+      container-name: stage;
+    }
+
+    @supports (height: 100dvh) {
+      #stage {
+        width: min(100dvw, calc(100dvh * 9 / 16));
+        height: min(100dvh, calc(100dvw * 16 / 9));
+      }
+    }
+
+    #game-canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      touch-action: none;
+      z-index: 1;
+    }
+
+    .top-bar {
+      position: absolute;
+      top: 2.2cqh;
+      left: 3.6cqw;
+      right: 3.6cqw;
+      z-index: 10;
+      display: flex;
+      flex-direction: column;
+      gap: 1.1cqh;
+      pointer-events: none;
+    }
+
+    .top-bar-row {
+      display: grid;
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+      gap: 1.5cqw;
+      pointer-events: none;
+    }
+
+    .top-bar-row-sub {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+
+    .top-bar-row-ball {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .bottom-bar {
+      position: absolute;
+      bottom: 2.4cqh;
+      left: 3.6cqw;
+      right: 3.6cqw;
+      z-index: 10;
+      display: grid;
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+      gap: 1.5cqw;
+      pointer-events: none;
+    }
+
+    .btn-icon,
+    .btn-view {
+      pointer-events: auto;
+      touch-action: manipulation;
+      width: 100%;
+      min-width: 0;
+      height: 5.5cqh;
+      padding: 0 0.4cqw;
+      font-size: 1.7cqh;
+      font-weight: 900;
+      color: #dff5ff;
+      background: rgba(8, 22, 48, 0.9);
+      border: 0.18cqh solid rgba(100, 205, 255, 0.65);
+      border-radius: 1.35cqh;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      transition: transform 75ms cubic-bezier(0.22, 1, 0.36, 1), background 90ms ease-out, box-shadow 90ms ease-out, border-color 90ms ease-out;
+    }
+
+    .btn-view {
+      height: 5.4cqh;
+      font-size: 1.95cqh;
+      padding: 0;
+      border-radius: 1.3cqh;
+    }
+
+    .btn-icon.active {
+      color: #041326;
+      background: linear-gradient(180deg, #98e8f8 0%, #34b6eb 100%);
+      border-color: rgba(215, 248, 255, 0.9);
+      box-shadow: 0 0 0.65cqh rgba(55, 198, 255, 0.32);
+    }
+
+    .btn-icon:active,
+    .btn-icon.is-pressed,
+    .btn-view:active,
+    .btn-view.is-pressed {
+      color: #e8f8ff;
+      background: rgba(22, 62, 108, 0.96);
+      border-color: rgba(155, 226, 255, 0.85);
+      box-shadow: 0 0 0.55cqh rgba(80, 200, 255, 0.25);
+      transform: scale(0.97);
+    }
+
+    .btn-icon.active:active,
+    .btn-icon.active.is-pressed {
+      color: #041326;
+      background: linear-gradient(180deg, #84dcf0 0%, #2aa3d8 100%);
+      border-color: rgba(215, 248, 255, 0.85);
+      box-shadow: 0 0 0.5cqh rgba(55, 198, 255, 0.28);
+      transform: scale(0.97);
+    }
+
+    .btn-secondary {
+      width: 100%;
+      min-height: 6.2cqh;
+      font-size: 2.1cqh;
+      font-weight: 800;
+      color: #e6f4ff;
+      background: rgba(16, 36, 72, 0.94);
+      border: 0.18cqh solid rgba(110, 200, 255, 0.65);
+      border-radius: 1.5cqh;
+      cursor: pointer;
+      touch-action: manipulation;
+      transition: transform 75ms cubic-bezier(0.22, 1, 0.36, 1), background 90ms ease-out, box-shadow 90ms ease-out;
+    }
+
+    .btn-secondary:active,
+    .btn-secondary.is-pressed {
+      transform: scale(0.98);
+      background: rgba(30, 72, 132, 0.96);
+      border-color: rgba(165, 228, 255, 0.85);
+      box-shadow: 0 0 0.45cqh rgba(110, 200, 255, 0.22);
+    }
+
+    .btn-danger {
+      width: 100%;
+      min-height: 6.2cqh;
+      font-size: 2.1cqh;
+      font-weight: 900;
+      color: #fff;
+      background: linear-gradient(180deg, #ff4d6d, #c9184a);
+      border: 0.18cqh solid #ffb3c1;
+      border-radius: 1.5cqh;
+      cursor: pointer;
+      touch-action: manipulation;
+      transition: transform 75ms cubic-bezier(0.22, 1, 0.36, 1), filter 90ms ease-out, box-shadow 90ms ease-out;
+    }
+
+    .btn-danger:active,
+    .btn-danger.is-pressed {
+      transform: scale(0.98);
+      filter: brightness(1.06);
+      box-shadow: 0 0 0.55cqh rgba(255, 77, 109, 0.3);
+    }
+
+    .dialog-backdrop {
+      position: absolute;
+      inset: 0;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 2.1cqh;
+      background: rgba(0, 4, 14, 0.85);
+      z-index: 30;
+    }
+
+    .dialog-backdrop.active { display: flex; }
+    #dialog-confirm-delete { z-index: 50; }
+
+    .dialog-panel {
+      position: relative;
+      width: 100%;
+      height: auto;
+      max-height: 82cqh;
+      display: flex;
+      flex-direction: column;
+      background: linear-gradient(180deg, #0d1f3e 0%, #071226 100%);
+      border: 0.22cqh solid rgba(100, 210, 255, 0.72);
+      border-radius: 2cqh;
+      box-shadow: 0 1.2cqh 4cqh rgba(0, 0, 0, 0.9);
+      overflow: hidden;
+    }
+
+    .dialog-header {
+      flex: 0 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1.2cqh;
+      min-height: 7.9cqh;
+      padding: 1.2cqh 1.4cqh 1.2cqh 2.1cqh;
+      border-bottom: 0.16cqh solid rgba(100, 200, 255, 0.35);
+      background: rgba(6, 18, 40, 0.96);
+    }
+
+    .dialog-title {
+      font-size: 2.3cqh;
+      font-weight: 900;
+      letter-spacing: 0.04em;
+      color: #a8ebff;
+      margin: 0;
+      line-height: 1.25;
+      flex: 1 1 auto;
+      min-width: 0;
+    }
+
+    .dialog-close-btn {
+      flex: 0 0 5.8cqh;
+      width: 5.8cqh;
+      height: 5.8cqh;
+      padding: 0;
+      border: 0.22cqh solid rgba(145, 224, 255, 0.9);
+      border-radius: 1.5cqh;
+      background: rgba(24, 56, 104, 0.96);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      touch-action: manipulation;
+      transition: transform 75ms cubic-bezier(0.22, 1, 0.36, 1), background 90ms ease-out, box-shadow 90ms ease-out;
+    }
+
+    .dialog-close-btn:active,
+    .dialog-close-btn.is-pressed {
+      transform: scale(0.96);
+      background: rgba(42, 96, 168, 0.96);
+      box-shadow: 0 0 0.45cqh rgba(55, 198, 255, 0.28);
+    }
+
+    .close-canvas {
+      width: 5.4cqh;
+      height: 5.4cqh;
+      display: block;
+      pointer-events: none;
+    }
+
+    .custom-scroll-container {
+      position: relative;
+      flex: 1 1 auto;
+      display: flex;
+      min-height: 0;
+      height: 100%;
+      overflow: hidden;
+    }
+
+    .custom-scroll-viewport {
+      flex: 1 1 auto;
+      min-height: 0;
+      overflow: hidden;
+      padding: 2cqh 1.8cqw;
+      touch-action: none;
+    }
+
+    .custom-scroll-content {
+      will-change: transform;
+    }
+
+    .custom-scrollbar-track {
+      flex: 0 0 4.2cqw;
+      width: 4.2cqw;
+      align-self: stretch;
+      margin: 1.2cqh 0.9cqw 1.2cqh 0;
+      border-radius: 2cqh;
+      background: rgba(255, 255, 255, 0.14);
+      border: 0.16cqh solid rgba(110, 200, 255, 0.35);
+      position: relative;
+      cursor: pointer;
+      display: none;
+      touch-action: none;
+      overflow: hidden;
+    }
+
+    .custom-scrollbar-track.visible { display: block; }
+
+    .custom-scrollbar-thumb {
+      position: absolute;
+      left: 0.35cqw;
+      right: 0.35cqw;
+      top: 0;
+      height: 10cqh;
+      min-height: 48px;
+      border-radius: 1.6cqh;
+      background: linear-gradient(180deg, #7be6ff, #2798ff);
+      border: 0.18cqh solid #d9f8ff;
+      cursor: grab;
+      touch-action: none;
+      box-shadow: 0 0 0.5cqh rgba(55, 198, 255, 0.22);
+      transition: filter 80ms ease-out, box-shadow 80ms ease-out;
+    }
+
+    .custom-scrollbar-thumb:active,
+    .custom-scrollbar-thumb.is-pressed {
+      cursor: grabbing;
+      filter: brightness(1.12);
+      box-shadow: 0 0 0.9cqh rgba(123, 230, 255, 0.55);
+    }
+
+    .setting-group {
+      margin-bottom: 1.7cqh;
+      padding: 1.45cqh 1.6cqw;
+      background: rgba(255, 255, 255, 0.06);
+      border: 0.12cqh solid rgba(100, 190, 255, 0.28);
+      border-radius: 1.5cqh;
+    }
+
+    .setting-group:last-child {
+      margin-bottom: 0;
+    }
+
+    .setting-label-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 0.9cqh;
+      font-size: 1.95cqh;
+      font-weight: 800;
+    }
+
+    .setting-val {
+      color: #7be6ff;
+      font-variant-numeric: tabular-nums;
+      padding: 0.1cqh 0.6cqw;
+      border-radius: 0.6cqh;
+      transition: background 120ms ease-out, color 120ms ease-out, transform 100ms ease-out;
+    }
+
+    .setting-val.flash {
+      color: #041326;
+      background: #98e8f8;
+      transform: scale(1.03);
+    }
+
+    .plane-btn-row,
+    .chip-grid-1,
+    .chip-grid-2,
+    .chip-grid-3,
+    .chip-grid-4 {
+      display: grid;
+      gap: 0.9cqw;
+    }
+
+    .chip-grid-1 {
+      grid-template-columns: 1fr;
+    }
+
+    .chip-grid-2 {
+      grid-template-columns: repeat(2, 1fr);
+    }
+
+    .plane-btn-row,
+    .chip-grid-3 {
+      grid-template-columns: repeat(3, 1fr);
+    }
+
+    .chip-grid-4 {
+      grid-template-columns: repeat(4, 1fr);
+    }
+
+    .btn-plane,
+    .btn-chip {
+      min-height: 5.4cqh;
+      padding: 0 0.5cqw;
+      font-size: 1.75cqh;
+      font-weight: 900;
+      color: #b8d8f8;
+      background: rgba(12, 28, 58, 0.92);
+      border: 0.16cqh solid rgba(110, 190, 240, 0.45);
+      border-radius: 1.2cqh;
+      cursor: pointer;
+      touch-action: manipulation;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      transition: transform 75ms cubic-bezier(0.22, 1, 0.36, 1), background 90ms ease-out, box-shadow 90ms ease-out, border-color 90ms ease-out, color 90ms ease-out;
+    }
+
+    .btn-plane.active,
+    .btn-chip.active {
+      color: #041326;
+      background: linear-gradient(180deg, #98e8f8 0%, #34b6eb 100%);
+      border-color: rgba(215, 248, 255, 0.9);
+      box-shadow: 0 0 0.55cqh rgba(55, 198, 255, 0.28);
+    }
+
+    .btn-plane:active,
+    .btn-chip:active,
+    .btn-plane.is-pressed,
+    .btn-chip.is-pressed {
+      transform: scale(0.97);
+      color: #e8f8ff;
+      background: rgba(24, 64, 112, 0.96);
+      border-color: rgba(155, 226, 255, 0.85);
+      box-shadow: 0 0 0.5cqh rgba(80, 200, 255, 0.24);
+    }
+
+    .btn-plane.active:active,
+    .btn-chip.active:active,
+    .btn-plane.active.is-pressed,
+    .btn-chip.active.is-pressed {
+      transform: scale(0.97);
+      color: #041326;
+      background: linear-gradient(180deg, #84dcf0 0%, #2aa3d8 100%);
+      border-color: rgba(215, 248, 255, 0.85);
+      box-shadow: 0 0 0.45cqh rgba(55, 198, 255, 0.25);
+    }
+
+    .btn-chip:disabled {
+      opacity: 0.42;
+      cursor: not-allowed;
+      pointer-events: none;
+    }
+
+    .custom-slider {
+      position: relative;
+      width: 100%;
+      height: 5.8cqh;
+      margin: 0.2cqh 0 0.3cqh;
+      touch-action: none;
+      user-select: none;
+    }
+    .custom-slider-track {
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: 50%;
+      height: 1.1cqh;
+      margin-top: -0.55cqh;
+      border-radius: 0.6cqh;
+      background: rgba(80, 140, 200, 0.35);
+      pointer-events: none;
+    }
+    .custom-slider-fill {
+      position: absolute;
+      left: 0;
+      top: 0;
+      bottom: 0;
+      width: 0%;
+      border-radius: 0.6cqh;
+      background: linear-gradient(90deg, #1a8fcc, #37c6ff);
+      pointer-events: none;
+    }
+    .custom-slider-thumb {
+      position: absolute;
+      top: 50%;
+      left: 0%;
+      width: 3.9cqh;
+      height: 3.9cqh;
+      margin-top: -1.95cqh;
+      margin-left: -1.95cqh;
+      border-radius: 50%;
+      background: linear-gradient(180deg, #98e8f8 0%, #34b6eb 100%);
+      border: 0.22cqh solid rgba(215, 248, 255, 0.9);
+      box-shadow: 0 0 0.5cqh rgba(55, 198, 255, 0.28);
+      cursor: grab;
+      touch-action: none;
+      z-index: 2;
+    }
+    .custom-slider-thumb:active {
+      cursor: grabbing;
+      transform: scale(1.04);
+    }
+
+    .confirm-body {
+      padding: 3.3cqh 2.3cqw;
+      font-size: 2.1cqh;
+      line-height: 1.65;
+      text-align: center;
+      color: #eef6ff;
+    }
+
+    .confirm-actions {
+      display: flex;
+      gap: 1.4cqw;
+      padding: 0 2cqw 2.5cqh;
+    }
+
+    .setting-note {
+      font-size: 1.85cqh;
+      color: #b8d5f5;
+      margin: 0 0 1.4cqh;
+      line-height: 1.5;
+    }
+  </style>
+<link rel="modulepreload" href="./grou-view-c2dea69771ac4131.js" crossorigin="anonymous" integrity="sha384-R49Umyg9Y4KYYYlIFGEl+OwBHUeS60vhMrAW14ErkvvjhY+H8khuHYDBBgd+2VCA"><link rel="preload" href="./grou-view-f70b8bdaad4d3bcd_bg.wasm" crossorigin="anonymous" integrity="sha384-BcxZgl6+h1ovW5HW4lYWgOQX0Ki0Za8IzkR64FnDFLSBDmu0DQK3fT7dIErMi42w" as="fetch" type="application/wasm"></head>
+<body>
+  <div id="stage">
+    <canvas id="game-canvas" width="1080" height="1920"></canvas>
+
+    <div class="top-bar">
+      <div class="top-bar-row">
+        <button id="btn-mode-rotate" class="btn-icon active" type="button" aria-pressed="true">回転</button>
+        <button id="btn-mode-pan" class="btn-icon" type="button" aria-pressed="false">移動</button>
+        <button id="btn-camera-reset" class="btn-icon" type="button">リセット</button>
+        <button id="btn-top-axis" class="btn-icon active" type="button" aria-pressed="true">軸表示</button>
+        <button id="btn-top-grid" class="btn-icon" type="button">グリッド</button>
+        <button id="btn-top-settings" class="btn-icon" type="button">設定</button>
+      </div>
+      <div class="top-bar-row top-bar-row-sub">
+        <button id="btn-top-mesh" class="btn-icon" type="button">メッシュ</button>
+        <button id="btn-top-material" class="btn-icon" type="button">マテリアル</button>
+        <button id="btn-top-walls" class="btn-icon" type="button">壁</button>
+        <button id="btn-random-ground" class="btn-icon" type="button">ランダム生成</button>
+      </div>
+      <div class="top-bar-row top-bar-row-ball">
+        <button id="btn-fire-ball" class="btn-icon" type="button">弾発射</button>
+        <button id="btn-drop-ball" class="btn-icon" type="button">弾落下</button>
+      </div>
+    </div>
+
+    <div class="bottom-bar">
+      <button id="btn-view-front" class="btn-view" type="button">前</button>
+      <button id="btn-view-back" class="btn-view" type="button">後</button>
+      <button id="btn-view-right" class="btn-view" type="button">右</button>
+      <button id="btn-view-left" class="btn-view" type="button">左</button>
+      <button id="btn-view-top" class="btn-view" type="button">上</button>
+      <button id="btn-view-bottom" class="btn-view" type="button">下</button>
+    </div>
+
+    <div id="dialog-mesh" class="dialog-backdrop">
+      <div class="dialog-panel">
+        <div class="dialog-header">
+          <h2 class="dialog-title">メッシュダイアログ</h2>
+          <button id="btn-close-mesh" class="dialog-close-btn" type="button" aria-label="閉じる">
+            <canvas class="close-canvas" data-stroke="#e6f7ff"></canvas>
+          </button>
+        </div>
+        <div id="scroll-mesh" class="custom-scroll-container">
+          <div class="custom-scroll-viewport">
+            <div class="custom-scroll-content">
+              <div class="setting-group">
+                <div class="setting-label-row">
+                  <span>Seed</span>
+                  <span id="label-ground-seed" class="setting-val">1</span>
+                </div>
+                <div class="chip-grid-4">
+                  <button id="btn-seed-prev" class="btn-chip" type="button">-1</button>
+                  <button id="btn-seed-next" class="btn-chip" type="button">+1</button>
+                  <button id="btn-seed-rand" class="btn-chip" type="button">ランダム</button>
+                  <button id="btn-seed-reset" class="btn-chip" type="button">1</button>
+                </div>
+              </div>
+
+              <div class="setting-group">
+                <div class="setting-label-row"><span>プリセット</span></div>
+                <div class="chip-grid-3">
+                  <button id="btn-preset-plains" class="btn-chip" type="button">草原</button>
+                  <button id="btn-preset-city" class="btn-chip" type="button">都市平面</button>
+                  <button id="btn-preset-mesa" class="btn-chip" type="button">メサ台地</button>
+                  <button id="btn-preset-crater" class="btn-chip" type="button">クレーター</button>
+                  <button id="btn-preset-snow" class="btn-chip" type="button">雪原</button>
+                  <button id="btn-preset-arena" class="btn-chip" type="button">アリーナ</button>
+                </div>
+              </div>
+
+              <div class="setting-group">
+                <div class="setting-label-row"><span>地形テーマ (21種)</span></div>
+                <p id="label-ground-theme-summary" class="setting-note">
+                  高さ変化のないフラットな基準面。
+                </p>
+                <div class="chip-grid-3">
+                  <button id="btn-theme-0" class="btn-chip" type="button">完全な平面</button>
+                  <button id="btn-theme-1" class="btn-chip" type="button">緩やかな坂</button>
+                  <button id="btn-theme-2" class="btn-chip" type="button">急激な坂</button>
+                  <button id="btn-theme-3" class="btn-chip" type="button">一個の大きな山</button>
+                  <button id="btn-theme-4" class="btn-chip" type="button">一個の大きな穴</button>
+                  <button id="btn-theme-5" class="btn-chip" type="button">谷</button>
+                  <button id="btn-theme-6" class="btn-chip" type="button">山脈</button>
+                  <button id="btn-theme-7" class="btn-chip" type="button">複数の山</button>
+                  <button id="btn-theme-8" class="btn-chip" type="button">複数の穴</button>
+                  <button id="btn-theme-9" class="btn-chip" type="button">複数の谷</button>
+                  <button id="btn-theme-10" class="btn-chip" type="button">谷と山</button>
+                  <button id="btn-theme-11" class="btn-chip" type="button">渦巻き</button>
+                  <button id="btn-theme-12" class="btn-chip" type="button">階段</button>
+                  <button id="btn-theme-13" class="btn-chip" type="button">緩やかな山</button>
+                  <button id="btn-theme-14" class="btn-chip" type="button">緩やかな谷</button>
+                  <button id="btn-theme-15" class="btn-chip" type="button">各地にいろんな地形</button>
+                  <button id="btn-theme-16" class="btn-chip" type="button">筒の上半分</button>
+                  <button id="btn-theme-17" class="btn-chip" type="button">筒の下半分</button>
+                  <button id="btn-theme-18" class="btn-chip" type="button">波打っている地形</button>
+                  <button id="btn-theme-19" class="btn-chip" type="button">複数のたんこぶ</button>
+                  <button id="btn-theme-20" class="btn-chip" type="button">完全ランダム</button>
+                </div>
+              </div>
+
+              <div class="setting-group">
+                <div class="setting-label-row"><span>ベースサーフェス</span></div>
+                <div class="chip-grid-3">
+                  <button id="btn-surface-grid" class="btn-chip" type="button">グリッド平面</button>
+                  <button id="btn-surface-terrace" class="btn-chip" type="button">段差グリッド</button>
+                  <button id="btn-surface-basin" class="btn-chip" type="button">すり鉢・盆地</button>
+                </div>
+              </div>
+
+              <div class="setting-group">
+                <div class="setting-label-row"><span>外周スカート</span></div>
+                <div class="chip-grid-3">
+                  <button id="btn-skirt-none" class="btn-chip" type="button">なし</button>
+                  <button id="btn-skirt-curtain" class="btn-chip" type="button">スカート</button>
+                  <button id="btn-skirt-slab" class="btn-chip" type="button">スラブ縁</button>
+                </div>
+              </div>
+
+              <div class="setting-group">
+                <div class="setting-label-row">
+                  <span>一辺サイズ</span>
+                  <span id="label-ground-size" class="setting-val">20</span>
+                </div>
+                <div id="slider-ground-size" class="custom-slider">
+                  <div class="custom-slider-track"><div class="custom-slider-fill"></div></div>
+                  <div class="custom-slider-thumb"></div>
+                </div>
+              </div>
+
+              <div class="setting-group">
+                <div class="setting-label-row">
+                  <span>分割数 (LOD)</span>
+                  <span id="label-ground-seg" class="setting-val">16</span>
+                </div>
+                <div id="slider-ground-seg" class="custom-slider">
+                  <div class="custom-slider-track"><div class="custom-slider-fill"></div></div>
+                  <div class="custom-slider-thumb"></div>
+                </div>
+              </div>
+
+              <div class="setting-group">
+                <div class="setting-label-row">
+                  <span>高さスケール</span>
+                  <span id="label-ground-hscale" class="setting-val">4.5</span>
+                </div>
+                <div id="slider-ground-hscale" class="custom-slider">
+                  <div class="custom-slider-track"><div class="custom-slider-fill"></div></div>
+                  <div class="custom-slider-thumb"></div>
+                </div>
+              </div>
+
+              <div class="setting-group">
+                <div class="setting-label-row">
+                  <span>ノイズ周波数</span>
+                  <span id="label-ground-freq" class="setting-val">0.055</span>
+                </div>
+                <div id="slider-ground-freq" class="custom-slider">
+                  <div class="custom-slider-track"><div class="custom-slider-fill"></div></div>
+                  <div class="custom-slider-thumb"></div>
+                </div>
+              </div>
+
+              <div class="setting-group">
+                <div class="setting-label-row">
+                  <span>ノイズ振幅</span>
+                  <span id="label-ground-amp" class="setting-val">0.45</span>
+                </div>
+                <div id="slider-ground-amp" class="custom-slider">
+                  <div class="custom-slider-track"><div class="custom-slider-fill"></div></div>
+                  <div class="custom-slider-thumb"></div>
+                </div>
+              </div>
+
+              <div class="setting-group">
+                <div class="setting-label-row">
+                  <span>共通凹凸 (Bump)</span>
+                  <span id="label-ground-bump" class="setting-val">0.00</span>
+                </div>
+                <div id="slider-ground-bump" class="custom-slider">
+                  <div class="custom-slider-track"><div class="custom-slider-fill"></div></div>
+                  <div class="custom-slider-thumb"></div>
+                </div>
+              </div>
+
+              <div class="setting-group">
+                <div class="setting-label-row">
+                  <span>稜線ブレンド</span>
+                  <span id="label-ground-ridge" class="setting-val">0.15</span>
+                </div>
+                <div id="slider-ground-ridge" class="custom-slider">
+                  <div class="custom-slider-track"><div class="custom-slider-fill"></div></div>
+                  <div class="custom-slider-thumb"></div>
+                </div>
+              </div>
+
+              <div class="setting-group">
+                <div class="setting-label-row">
+                  <span>段差ステップ</span>
+                  <span id="label-ground-terrace" class="setting-val">0</span>
+                </div>
+                <div id="slider-ground-terrace" class="custom-slider">
+                  <div class="custom-slider-track"><div class="custom-slider-fill"></div></div>
+                  <div class="custom-slider-thumb"></div>
+                </div>
+              </div>
+
+              <div class="setting-group">
+                <div class="setting-label-row">
+                  <span>クレーター強度</span>
+                  <span id="label-ground-crater" class="setting-val">0.00</span>
+                </div>
+                <div id="slider-ground-crater" class="custom-slider">
+                  <div class="custom-slider-track"><div class="custom-slider-fill"></div></div>
+                  <div class="custom-slider-thumb"></div>
+                </div>
+              </div>
+
+              <div class="setting-group">
+                <div class="setting-label-row">
+                  <span>外周減衰 (Edge)</span>
+                  <span id="label-ground-edge" class="setting-val">0.25</span>
+                </div>
+                <div id="slider-ground-edge" class="custom-slider">
+                  <div class="custom-slider-track"><div class="custom-slider-fill"></div></div>
+                  <div class="custom-slider-thumb"></div>
+                </div>
+              </div>
+
+              <div class="setting-group">
+                <div class="setting-label-row">
+                  <span>角張り (Facet)</span>
+                  <span id="label-ground-facet" class="setting-val">0.00</span>
+                </div>
+                <div id="slider-ground-facet" class="custom-slider">
+                  <div class="custom-slider-track"><div class="custom-slider-fill"></div></div>
+                  <div class="custom-slider-thumb"></div>
+                </div>
+              </div>
+
+              <div class="setting-group">
+                <div class="setting-label-row">
+                  <span>スカート深さ</span>
+                  <span id="label-ground-skirt-depth" class="setting-val">0.0</span>
+                </div>
+                <div id="slider-ground-skirt-depth" class="custom-slider">
+                  <div class="custom-slider-track"><div class="custom-slider-fill"></div></div>
+                  <div class="custom-slider-thumb"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="custom-scrollbar-track">
+            <div class="custom-scrollbar-thumb"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="dialog-material" class="dialog-backdrop">
+      <div class="dialog-panel">
+        <div class="dialog-header">
+          <h2 class="dialog-title">マテリアルダイアログ</h2>
+          <button id="btn-close-material" class="dialog-close-btn" type="button" aria-label="閉じる">
+            <canvas class="close-canvas" data-stroke="#e6f7ff"></canvas>
+          </button>
+        </div>
+        <div id="scroll-material" class="custom-scroll-container">
+          <div class="custom-scroll-viewport">
+            <div class="custom-scroll-content">
+              <div class="setting-group">
+                <div class="setting-label-row"><span>マテリアル</span></div>
+                <div class="chip-grid-4">
+                  <button id="btn-mat-0" class="btn-chip" type="button">草地</button>
+                  <button id="btn-mat-1" class="btn-chip" type="button">土</button>
+                  <button id="btn-mat-2" class="btn-chip" type="button">砂漠</button>
+                  <button id="btn-mat-3" class="btn-chip" type="button">アスファルト</button>
+                  <button id="btn-mat-4" class="btn-chip" type="button">雪原</button>
+                  <button id="btn-mat-5" class="btn-chip" type="button">岩盤</button>
+                  <button id="btn-mat-6" class="btn-chip" type="button">溶岩床</button>
+                  <button id="btn-mat-7" class="btn-chip" type="button">石畳</button>
+                  <button id="btn-mat-8" class="btn-chip" type="button">グリッド床</button>
+                  <button id="btn-mat-9" class="btn-chip" type="button">苔土</button>
+                  <button id="btn-mat-10" class="btn-chip" type="button">砂利</button>
+                  <button id="btn-mat-11" class="btn-chip" type="button">氷床</button>
+                  <button id="btn-mat-12" class="btn-chip" type="button">鉱脈床</button>
+                  <button id="btn-mat-13" class="btn-chip" type="button">ルーン床</button>
+                  <button id="btn-mat-14" class="btn-chip" type="button">星屑床</button>
+                  <button id="btn-mat-15" class="btn-chip" type="button">マナ床</button>
+                </div>
+              </div>
+
+              <div class="setting-group">
+                <div class="setting-label-row"><span>表示モード</span></div>
+                <div class="chip-grid-4">
+                  <button id="btn-gmode-shaded" class="btn-chip" type="button">通常</button>
+                  <button id="btn-gmode-ao" class="btn-chip" type="button">AO</button>
+                  <button id="btn-gmode-normal" class="btn-chip" type="button">法線</button>
+                  <button id="btn-gmode-wire" class="btn-chip" type="button">線枠</button>
+                </div>
+              </div>
+
+              <div class="setting-group">
+                <div class="setting-label-row">
+                  <span>UVスケール</span>
+                  <span id="label-ground-uv" class="setting-val">0.25</span>
+                </div>
+                <div id="slider-ground-uv" class="custom-slider">
+                  <div class="custom-slider-track"><div class="custom-slider-fill"></div></div>
+                  <div class="custom-slider-thumb"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="custom-scrollbar-track">
+            <div class="custom-scrollbar-thumb"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="dialog-walls" class="dialog-backdrop">
+      <div class="dialog-panel">
+        <div class="dialog-header">
+          <h2 class="dialog-title">壁ダイアログ (壁群A)</h2>
+          <button id="btn-close-walls" class="dialog-close-btn" type="button" aria-label="閉じる">
+            <canvas class="close-canvas" data-stroke="#e6f7ff"></canvas>
+          </button>
+        </div>
+        <div id="scroll-walls" class="custom-scroll-container">
+          <div class="custom-scroll-viewport">
+            <div class="custom-scroll-content">
+              <div class="setting-group">
+                <div class="setting-label-row"><span>壁・天井の種別</span></div>
+                <div class="chip-grid-2">
+                  <button id="btn-wall-kind-invisible" class="btn-chip active" type="button" aria-pressed="true">透明壁（完全透明）</button>
+                  <button id="btn-wall-kind-opaque" class="btn-chip" type="button" aria-pressed="false">不透明壁</button>
+                </div>
+              </div>
+
+              <div id="walls-translucent-group" class="setting-group" style="display: none;">
+                <div class="setting-label-row"><span>半透明</span></div>
+                <div class="chip-grid-1">
+                  <button id="btn-walls-transparent" class="btn-chip" type="button" aria-pressed="false">半透明: OFF</button>
+                </div>
+              </div>
+
+              <div class="setting-group">
+                <div class="setting-label-row"><span>不透明壁マテリアル（透明壁時は未使用）</span></div>
+                <div class="chip-grid-3">
+                  <button id="btn-wall-mat-0" class="btn-chip" type="button" disabled>無地</button>
+                  <button id="btn-wall-mat-1" class="btn-chip active" type="button" disabled>コンクリ</button>
+                  <button id="btn-wall-mat-2" class="btn-chip" type="button" disabled>エナジー</button>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="custom-scrollbar-track">
+            <div class="custom-scrollbar-thumb"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="dialog-grid" class="dialog-backdrop">
+      <div class="dialog-panel">
+        <div class="dialog-header">
+          <h2 class="dialog-title">グリッド設定</h2>
+          <button id="btn-close-grid" class="dialog-close-btn" type="button" aria-label="閉じる">
+            <canvas class="close-canvas" data-stroke="#e6f7ff"></canvas>
+          </button>
+        </div>
+        <div id="scroll-grid" class="custom-scroll-container">
+          <div class="custom-scroll-viewport">
+            <div class="custom-scroll-content">
+              <div class="setting-group">
+                <div class="setting-label-row"><span>表示する平面</span></div>
+                <div class="plane-btn-row">
+                  <button id="btn-plane-xy" class="btn-plane" type="button" aria-pressed="false">XY</button>
+                  <button id="btn-plane-yz" class="btn-plane" type="button" aria-pressed="false">YZ</button>
+                  <button id="btn-plane-xz" class="btn-plane active" type="button" aria-pressed="true">XZ</button>
+                </div>
+              </div>
+              <div class="setting-group">
+                <div class="setting-label-row">
+                  <span>グリッドの1辺</span>
+                  <span id="label-grid-size" class="setting-val">80</span>
+                </div>
+                <div id="slider-grid-size" class="custom-slider" role="slider" aria-valuemin="0" aria-valuemax="50" aria-valuenow="40" tabindex="0">
+                  <div class="custom-slider-track">
+                    <div class="custom-slider-fill"></div>
+                  </div>
+                  <div class="custom-slider-thumb"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="custom-scrollbar-track">
+            <div class="custom-scrollbar-thumb"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="dialog-settings" class="dialog-backdrop">
+      <div class="dialog-panel">
+        <div class="dialog-header">
+          <h2 class="dialog-title">設定</h2>
+          <button id="btn-close-settings" class="dialog-close-btn" type="button" aria-label="閉じる">
+            <canvas class="close-canvas" data-stroke="#e6f7ff"></canvas>
+          </button>
+        </div>
+        <div id="scroll-settings" class="custom-scroll-container">
+          <div class="custom-scroll-viewport">
+            <div class="custom-scroll-content">
+              <div class="setting-group">
+                <div class="setting-label-row"><span>セーブデータ管理</span></div>
+                <p class="setting-note">
+                  地面Aパラメータ・表示モード・グリッド設定は自動保存されます。削除すると初期状態（草原 seed=1 / XZ / 80）に戻ります。
+                </p>
+                <button id="btn-open-delete-confirm" class="btn-danger" type="button">セーブデータを削除する</button>
+              </div>
+            </div>
+          </div>
+          <div class="custom-scrollbar-track">
+            <div class="custom-scrollbar-thumb"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="dialog-confirm-delete" class="dialog-backdrop">
+      <div class="dialog-panel">
+        <div class="dialog-header">
+          <h2 class="dialog-title" style="color:#ff99ac;">削除の確認</h2>
+          <button id="btn-close-confirm-delete" class="dialog-close-btn" type="button" aria-label="閉じる">
+            <canvas class="close-canvas" data-stroke="#ffe6ec"></canvas>
+          </button>
+        </div>
+        <div class="confirm-body">
+          セーブデータを削除して初期状態に戻します。<br />よろしいですか？
+        </div>
+        <div class="confirm-actions">
+          <button id="btn-cancel-delete" class="btn-secondary" type="button">キャンセル</button>
+          <button id="btn-confirm-delete" class="btn-danger" type="button">削除する</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>
